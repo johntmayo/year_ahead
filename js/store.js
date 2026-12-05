@@ -1,204 +1,151 @@
 /**
- * Centralized state management with publish-subscribe pattern
+ * Centralized state with a small publish-subscribe store.
+ * Events carry a stable `id`; UI code addresses events by id, never by array index.
  */
 
-import { DEFAULT_COLORS, VIEWS, DRAG_THRESHOLD } from './constants.js';
+import { DEFAULT_COLORS, VIEWS } from './constants.js';
 
-// Initial state
+const PREFS_KEY = 'yearAheadPrefs';
+
+function readPrefs() {
+    try {
+        return JSON.parse(localStorage.getItem(PREFS_KEY) || '{}') || {};
+    } catch {
+        return {};
+    }
+}
+
+function writePrefs(prefs) {
+    try {
+        localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+    } catch {
+        /* storage unavailable: preferences simply don't persist */
+    }
+}
+
+export function makeEventId() {
+    if (globalThis.crypto?.randomUUID) return crypto.randomUUID();
+    return `evt-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+const today = new Date();
+const prefs = readPrefs();
+const validViews = Object.values(VIEWS);
+
 const initialState = {
     colors: [...DEFAULT_COLORS],
     selectedColor: DEFAULT_COLORS[0],
-    currentView: VIEWS.YEAR,
-    currentMonth: 0,
-    currentYear: 2026,
-    selectedDate: null,
+    currentView: validViews.includes(prefs.view) ? prefs.view : VIEWS.YEAR,
+    currentMonth: today.getMonth(),
+    currentYear: today.getFullYear(),
     events: [],
     categories: {},
+    hiddenColors: Array.isArray(prefs.hiddenColors) ? prefs.hiddenColors : [],
     valuesDeclaration: '',
     countdownTarget: '',
-    timelineLines: 1,
     notes: '',
-    drag: {
-        isDragging: false,
-        dragType: null,
-        startDate: null,
-        endDate: null,
-        draggedEvent: null,
-        draggedEventIdx: null,
-        justFinishedDrag: false,
-        mouseDownX: 0,
-        mouseDownY: 0,
-        dragThreshold: DRAG_THRESHOLD
-    }
+    timelineLines: [1, 2, 4].includes(prefs.timelineLines) ? prefs.timelineLines : 2,
+    weekStart: prefs.weekStart === 1 ? 1 : 0,
+    sidebarOpen: prefs.sidebarOpen !== false,
+    flowGridlines: prefs.flowGridlines !== false,
+    syncState: 'idle'
 };
 
-// Create the store
+const PERSISTED_PREFS = ['currentView', 'timelineLines', 'weekStart', 'sidebarOpen', 'hiddenColors', 'flowGridlines'];
+const PREF_NAMES = {
+    currentView: 'view',
+    timelineLines: 'timelineLines',
+    weekStart: 'weekStart',
+    sidebarOpen: 'sidebarOpen',
+    hiddenColors: 'hiddenColors',
+    flowGridlines: 'flowGridlines'
+};
+
 class Store {
     constructor() {
-        this.state = JSON.parse(JSON.stringify(initialState));
+        this.state = structuredClone(initialState);
         this.listeners = new Map();
-
-        // Initialize categories for default colors
         this.state.colors.forEach(color => {
             this.state.categories[color] = '';
         });
     }
 
-    /**
-     * Get current state or a specific property
-     * @param {string} key - Optional key to get specific property
-     * @returns {any}
-     */
     get(key) {
-        if (key) {
-            return this.state[key];
-        }
-        return this.state;
+        return key ? this.state[key] : this.state;
     }
 
-    /**
-     * Set state property
-     * @param {string} key - Property key
-     * @param {any} value - New value
-     */
     set(key, value) {
         const oldValue = this.state[key];
         this.state[key] = value;
+        if (PERSISTED_PREFS.includes(key)) this.persistPrefs();
         this.notify(key, value, oldValue);
     }
 
-    /**
-     * Update multiple state properties at once
-     * @param {Object} updates - Object with key-value pairs to update
-     */
-    update(updates) {
-        Object.entries(updates).forEach(([key, value]) => {
-            const oldValue = this.state[key];
-            this.state[key] = value;
-            this.notify(key, value, oldValue);
+    persistPrefs() {
+        const next = {};
+        PERSISTED_PREFS.forEach(key => {
+            next[PREF_NAMES[key]] = this.state[key];
         });
+        writePrefs(next);
     }
 
-    /**
-     * Update drag state
-     * @param {Object} updates - Drag state updates
-     */
-    updateDrag(updates) {
-        const oldDrag = { ...this.state.drag };
-        this.state.drag = { ...this.state.drag, ...updates };
-        this.notify('drag', this.state.drag, oldDrag);
-    }
-
-    /**
-     * Reset drag state
-     */
-    resetDrag() {
-        this.state.drag = {
-            isDragging: false,
-            dragType: null,
-            startDate: null,
-            endDate: null,
-            draggedEvent: null,
-            draggedEventIdx: null,
-            justFinishedDrag: false,
-            mouseDownX: 0,
-            mouseDownY: 0,
-            dragThreshold: DRAG_THRESHOLD
-        };
-        this.notify('drag', this.state.drag);
-    }
-
-    /**
-     * Subscribe to state changes
-     * @param {string} key - Property key to watch
-     * @param {Function} callback - Callback function(newValue, oldValue)
-     * @returns {Function} Unsubscribe function
-     */
     subscribe(key, callback) {
-        if (!this.listeners.has(key)) {
-            this.listeners.set(key, new Set());
-        }
+        if (!this.listeners.has(key)) this.listeners.set(key, new Set());
         this.listeners.get(key).add(callback);
-
-        // Return unsubscribe function
-        return () => {
-            this.listeners.get(key).delete(callback);
-        };
+        return () => this.listeners.get(key).delete(callback);
     }
 
-    /**
-     * Notify listeners of state change
-     * @param {string} key - Changed property key
-     * @param {any} newValue - New value
-     * @param {any} oldValue - Old value
-     */
     notify(key, newValue, oldValue) {
-        if (this.listeners.has(key)) {
-            this.listeners.get(key).forEach(callback => {
-                callback(newValue, oldValue);
-            });
-        }
+        this.listeners.get(key)?.forEach(callback => callback(newValue, oldValue));
+        this.listeners.get('*')?.forEach(callback => callback(key, newValue, oldValue));
     }
 
-    /**
-     * Add an event to the events array
-     * @param {Object} event - Event object
-     */
+    /* ---------- events ---------- */
+
+    getEvent(id) {
+        return this.state.events.find(evt => evt.id === id) || null;
+    }
+
     addEvent(event) {
-        this.state.events.push(event);
+        const withId = event.id ? event : { ...event, id: makeEventId() };
+        this.state.events.push(withId);
         this.notify('events', this.state.events);
+        return withId;
     }
 
-    /**
-     * Update an event
-     * @param {number} index - Event index
-     * @param {Object} updates - Properties to update
-     */
-    updateEvent(index, updates) {
-        if (this.state.events[index]) {
-            Object.assign(this.state.events[index], updates);
-            this.notify('events', this.state.events);
-        }
-    }
-
-    /**
-     * Delete an event
-     * @param {number} index - Event index
-     */
-    deleteEvent(index) {
-        this.state.events.splice(index, 1);
+    updateEvent(id, updates) {
+        const event = this.getEvent(id);
+        if (!event) return null;
+        Object.assign(event, updates);
         this.notify('events', this.state.events);
+        return event;
     }
 
-    /**
-     * Set events array (for loading data)
-     * @param {Array} events - Events array
-     */
+    deleteEvent(id) {
+        const idx = this.state.events.findIndex(evt => evt.id === id);
+        if (idx === -1) return null;
+        const [removed] = this.state.events.splice(idx, 1);
+        this.notify('events', this.state.events);
+        return removed;
+    }
+
     setEvents(events) {
         this.state.events = events;
         this.notify('events', this.state.events);
     }
 
-    /**
-     * Update a category
-     * @param {string} color - Color key
-     * @param {string} name - Category name
-     */
+    /* ---------- categories ---------- */
+
     updateCategory(color, name) {
         this.state.categories[color] = name;
         this.notify('categories', this.state.categories);
     }
 
-    /**
-     * Update color and migrate category
-     * @param {number} index - Color index
-     * @param {string} newColor - New color value
-     */
     updateColor(index, newColor) {
         const oldColor = this.state.colors[index];
+        if (!oldColor || oldColor === newColor) return;
         this.state.colors[index] = newColor;
 
-        // Migrate category
         if (this.state.categories[oldColor] !== undefined) {
             this.state.categories[newColor] = this.state.categories[oldColor];
             delete this.state.categories[oldColor];
@@ -206,23 +153,37 @@ class Store {
             this.state.categories[newColor] = '';
         }
 
-        // Update events using the old color
         this.state.events.forEach(evt => {
-            if (evt.color === oldColor) {
-                evt.color = newColor;
-            }
+            if (evt.color === oldColor) evt.color = newColor;
         });
 
-        // Update selected color if needed
-        if (this.state.selectedColor === oldColor) {
-            this.state.selectedColor = newColor;
+        if (this.state.selectedColor === oldColor) this.state.selectedColor = newColor;
+        if (this.state.hiddenColors.includes(oldColor)) {
+            this.set('hiddenColors', this.state.hiddenColors.map(c => (c === oldColor ? newColor : c)));
         }
 
         this.notify('colors', this.state.colors);
         this.notify('categories', this.state.categories);
         this.notify('events', this.state.events);
     }
+
+    toggleColorVisibility(color) {
+        const hidden = new Set(this.state.hiddenColors);
+        if (hidden.has(color)) hidden.delete(color);
+        else hidden.add(color);
+        this.set('hiddenColors', [...hidden]);
+    }
+
+    /** Events the canvas should draw (respects category filters). */
+    getVisibleEvents() {
+        const hidden = new Set(this.state.hiddenColors);
+        return this.state.events.filter(evt => !hidden.has(evt.color));
+    }
+
+    categoryName(color) {
+        const name = (this.state.categories[color] || '').trim();
+        return name || null;
+    }
 }
 
-// Export singleton instance
 export const store = new Store();

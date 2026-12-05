@@ -7,7 +7,10 @@ export const MONTH_NAMES = [
     'July', 'August', 'September', 'October', 'November', 'December'
 ];
 
+export const MONTH_SHORT = MONTH_NAMES.map(name => name.slice(0, 3));
+
 export const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+export const DAY_LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
 export const DEFAULT_COLORS = [
     '#FF6B6B', '#4ECDC4', '#45B7D1', '#FFA07A',
@@ -21,22 +24,19 @@ export const VIEWS = {
     PARAGRAPH: 'paragraph'
 };
 
-export const DRAG_TYPES = {
-    CREATE: 'create',
-    MOVE: 'move'
+export const VIEW_LABELS = {
+    year: 'Year',
+    month: 'Month',
+    timeline: 'Timeline',
+    paragraph: 'Flow'
 };
-
-export const DRAG_THRESHOLD = 5; // pixels before drag starts
 
 export const STORAGE_KEY_PREFIX = 'planner';
 
-export const AVAILABLE_YEARS = [2026, 2027, 2028, 2029, 2030];
+export const MIN_YEAR = 2000;
+export const MAX_YEAR = 2100;
 
 export const TIMELINE_LINE_OPTIONS = [1, 2, 4];
 
-export const EVENT_HEIGHT = {
-    CALENDAR: 16,
-    TIMELINE: 10
-};
-
-export const TIMELINE_DAY_WIDTH = 12;
+/** Days of pre-event "anticipation ramp" drawn before events that weigh on you. */
+export const ANTICIPATION_RAMP_DAYS = 4;
