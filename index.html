@@ -1,214 +1,131 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-mode="light">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>2026 Year Ahead Planner</title>
-    <!-- Google Fonts -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#F6F5F2">
+    <meta name="description" content="Year Ahead — see the shape of your year.">
+    <title>Year Ahead</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <!-- Glass & Glow Fonts -->
-    <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=Inter:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="css/styles.css">
+    <script>
+        // Resolve the theme before first paint to avoid a flash.
+        (function () {
+            try {
+                var pref = localStorage.getItem('yearAheadMode') || 'system';
+                var dark = pref === 'dark' || (pref === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+                document.documentElement.dataset.mode = dark ? 'dark' : 'light';
+            } catch (e) { /* default light */ }
+        })();
+    </script>
 </head>
 <body>
-    <div class="auth-gate" id="authGate" style="display: none;">
-        <div class="auth-card">
-            <h2>Sign in to Year Ahead</h2>
-            <p class="auth-subtitle">Create an account once, then your planner data follows you when you log back in.</p>
+    <a class="skip-link" href="#canvas">Skip to calendar</a>
+
+    <div class="auth-gate" id="authGate" hidden>
+        <form class="auth-card" id="authForm" novalidate>
+            <div class="brand brand-lg"><span class="brand-mark" aria-hidden="true"></span><span class="brand-name">Year Ahead</span></div>
+            <h1 class="auth-title">Sign in</h1>
+            <p class="auth-subtitle">Your planner follows you to any device you sign in on.</p>
             <p class="auth-setup-note" id="authSetupNote"></p>
-            <label for="authEmail">Email</label>
-            <input id="authEmail" type="email" placeholder="you@example.com" autocomplete="email">
-            <label for="authPassword">Password</label>
-            <input id="authPassword" type="password" placeholder="At least 6 characters" autocomplete="current-password">
-            <div class="auth-actions">
-                <button id="signInBtn" class="auth-btn primary">Sign In</button>
-                <button id="signUpBtn" class="auth-btn secondary">Create Account</button>
+            <div class="field">
+                <label for="authEmail">Email</label>
+                <input id="authEmail" type="email" placeholder="you@example.com" autocomplete="email" required>
             </div>
-            <p class="auth-message" id="authMessage"></p>
-        </div>
+            <div class="field">
+                <label for="authPassword">Password</label>
+                <input id="authPassword" type="password" placeholder="At least 6 characters" autocomplete="current-password" required minlength="6">
+            </div>
+            <p class="auth-message" id="authMessage" role="status"></p>
+            <div class="auth-actions">
+                <button id="signInBtn" class="btn btn-primary btn-block" type="submit">Sign in</button>
+                <button id="signUpBtn" class="btn btn-ghost btn-block" type="button">Create an account</button>
+            </div>
+        </form>
     </div>
 
-    <div id="appShell" style="display: none;">
-    <div class="header">
-        <div class="header-top">
-            <div class="header-brand">
-                <div>
-                    <h1>Year Ahead <span id="currentYearDisplay"></span></h1>
-                    <div class="tagline">See the shape of your year.</div>
+    <div class="app" id="appShell" hidden>
+        <header class="topbar">
+            <div class="topbar-left">
+                <div class="brand" aria-label="Year Ahead">
+                    <span class="brand-mark" aria-hidden="true"></span>
+                    <span class="brand-name">Year Ahead</span>
                 </div>
-                <span class="save-indicator" id="saveIndicator">
-                    <span class="icon">✓</span>
-                    <span>Saved</span>
-                </span>
+                <nav class="period" aria-label="Period">
+                    <button type="button" class="icon-btn" id="prevPeriod" data-icon="chevron-left" aria-label="Previous year"></button>
+                    <h1 class="period-label" id="periodLabel" aria-live="polite"></h1>
+                    <button type="button" class="icon-btn" id="nextPeriod" data-icon="chevron-right" aria-label="Next year"></button>
+                </nav>
+                <button type="button" class="btn btn-secondary btn-sm today-btn" id="todayBtn" title="Go to today (T)">Today</button>
             </div>
-            <div class="controls">
-                <div class="view-toggle" id="viewToggle">
-                    <div class="view-toggle-slider" id="viewToggleSlider"></div>
-                    <button class="view-toggle-option active" data-view="year">Calendar Year</button>
-                    <button class="view-toggle-option" data-view="timeline">Timeline Year</button>
-                    <button class="view-toggle-option" data-view="month">Single Month</button>
-                    <button class="view-toggle-option" data-view="paragraph">Paragraph</button>
-                </div>
-                <div class="settings-menu-wrapper">
-                    <button class="data-btn settings-btn icon-btn" id="settingsMenuButton" aria-expanded="false" aria-controls="settingsMenu" aria-label="Open settings">
-                        <span aria-hidden="true">⚙</span>
-                        <span class="settings-label">Settings</span>
-                    </button>
-                    <div class="settings-menu" id="settingsMenu" hidden>
-                        <span class="auth-user-badge" id="authUserBadge" style="display: none;"></span>
-                        <div class="theme-toggle" id="themeToggle">
-                            <button class="theme-btn active" data-mode="light" title="Light Mode">
-                                <span class="theme-icon">☀️</span>
-                                <span class="theme-label">Light</span>
-                            </button>
-                            <button class="theme-btn" data-mode="dark" title="Dark Mode">
-                                <span class="theme-icon">🌙</span>
-                                <span class="theme-label">Dark</span>
-                            </button>
-                        </div>
-                        <div class="data-controls">
-                            <button class="data-btn export-btn btn-primary">⬇ Export</button>
-                            <button class="data-btn import-btn btn-secondary">⬆ Import</button>
-                            <input type="file" id="importFile" accept=".json">
-                            <button class="data-btn signout-btn btn-danger" id="signOutBtn" style="display: none;">↩ Sign Out</button>
-                        </div>
+
+            <div class="segmented view-switch" role="group" aria-label="View">
+                <button type="button" class="seg-btn" data-view="year" data-icon="view-year" title="Year (1)"><span>Year</span></button>
+                <button type="button" class="seg-btn" data-view="month" data-icon="view-month" title="Month (2)"><span>Month</span></button>
+                <button type="button" class="seg-btn" data-view="timeline" data-icon="view-timeline" title="Timeline (3)"><span>Timeline</span></button>
+                <button type="button" class="seg-btn" data-view="paragraph" data-icon="view-flow" title="Flow (4)"><span>Flow</span></button>
+            </div>
+
+            <div class="topbar-right">
+                <span class="sync-status" id="syncStatus" role="status" aria-live="polite"></span>
+                <button type="button" class="search-btn" id="searchBtn" data-icon="search" aria-label="Search (⌘K)">
+                    <span class="search-btn-text">Search</span><kbd class="search-kbd">⌘K</kbd>
+                </button>
+                <button type="button" class="btn btn-primary btn-sm new-btn" id="newEventBtn" data-icon="plus" title="New event (N)"><span>New event</span></button>
+                <button type="button" class="icon-btn" id="sidebarToggle" data-icon="panel-right" aria-label="Toggle side panel" aria-controls="sidebar"></button>
+                <button type="button" class="icon-btn" id="menuBtn" data-icon="more" aria-label="Settings" aria-haspopup="dialog"></button>
+            </div>
+        </header>
+
+        <div class="workspace">
+            <main class="canvas" id="canvas" tabindex="-1" aria-label="Calendar">
+                <div id="canvasContent">
+                    <div class="skeleton" aria-busy="true" aria-label="Loading your year">
+                        <div class="skeleton-ribbon"></div>
+                        <div class="skeleton-grid"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
                     </div>
                 </div>
-            </div>
+            </main>
+            <aside class="sidebar" id="sidebar" aria-label="Year overview">
+                <div class="sidebar-head">
+                    <span class="sidebar-heading">Overview</span>
+                    <button type="button" class="icon-btn" id="sidebarClose" data-icon="x" aria-label="Close side panel"></button>
+                </div>
+                <div class="sidebar-content" id="sidebarContent"></div>
+            </aside>
+            <div class="sidebar-scrim" id="sidebarScrim" hidden></div>
         </div>
-        <div class="secondary-controls">
-            <select id="yearSelect" style="padding: 10px; border-radius: 6px; border: 1px solid #ddd;">
-                <option value="2026">2026</option>
-                <option value="2027">2027</option>
-                <option value="2028">2028</option>
-                <option value="2029">2029</option>
-                <option value="2030">2030</option>
-            </select>
-            <select id="monthSelect" style="padding: 10px; border-radius: 6px; border: 1px solid #ddd; display: none;">
-                <option value="0">January</option>
-                <option value="1">February</option>
-                <option value="2">March</option>
-                <option value="3">April</option>
-                <option value="4">May</option>
-                <option value="5">June</option>
-                <option value="6">July</option>
-                <option value="7">August</option>
-                <option value="8">September</option>
-                <option value="9">October</option>
-                <option value="10">November</option>
-                <option value="11">December</option>
-            </select>
-            <select id="timelineLinesSelect" style="padding: 10px; border-radius: 6px; border: 1px solid #ddd; display: none;">
-                <option value="1">1 Line (Full Year)</option>
-                <option value="2">2 Lines (Half Year)</option>
-                <option value="4">4 Lines (Quarter)</option>
-            </select>
-        </div>
+
+        <button type="button" class="fab" id="fabNew" data-icon="plus" data-icon-size="22" aria-label="New event"></button>
     </div>
 
-    <details class="insights-setup" id="insightsSetup">
-        <summary class="insights-setup-summary">
-            <span class="summary-title">Insights & Setup</span>
-            <span class="summary-subtitle">Optional tools and readouts</span>
-        </summary>
-        <div class="insights-setup-content">
-            <div class="insights-col insights-col-left">
-                <div class="temporal-panel" id="temporalPanel"></div>
-                <div class="year-string-container" id="yearStringContainer" style="display: none;">
-                    <div class="year-string" id="yearString"></div>
-                </div>
-                <div class="category-key">
-                    <h3>Personal Category Key</h3>
-                    <div class="category-items" id="categoryItems"></div>
-                </div>
-            </div>
+    <dialog class="sheet" id="editorDialog" aria-label="Edit event"></dialog>
+    <dialog class="palette-dialog" id="paletteDialog" aria-label="Search"></dialog>
+    <dialog class="modal" id="shortcutsDialog" aria-labelledby="shortcutsTitle">
+        <div class="modal-body">
+            <header class="modal-head">
+                <h2 id="shortcutsTitle">Keyboard shortcuts</h2>
+                <button type="button" class="icon-btn" data-close data-icon="x" aria-label="Close"></button>
+            </header>
+            <dl class="shortcut-list">
+                <div><dt><kbd>N</kbd></dt><dd>New event</dd></div>
+                <div><dt><kbd>⌘</kbd><kbd>K</kbd> or <kbd>/</kbd></dt><dd>Search events, months and actions</dd></div>
+                <div><dt><kbd>T</kbd></dt><dd>Jump to today</dd></div>
+                <div><dt><kbd>1</kbd>–<kbd>4</kbd></dt><dd>Year, Month, Timeline, Flow</dd></div>
+                <div><dt><kbd>J</kbd> / <kbd>K</kbd></dt><dd>Next / previous month or year</dd></div>
+                <div><dt><kbd>←</kbd><kbd>↑</kbd><kbd>→</kbd><kbd>↓</kbd></dt><dd>Move between days; <kbd>Enter</kbd> opens a day</dd></div>
+                <div><dt><kbd>[</kbd></dt><dd>Show or hide the side panel</dd></div>
+                <div><dt><kbd>⌘</kbd><kbd>Z</kbd></dt><dd>Undo the last change</dd></div>
+                <div><dt><kbd>?</kbd></dt><dd>This list</dd></div>
+            </dl>
+            <p class="modal-foot-note">Mouse: drag across days to block out time, drag an event to move it, drag its edge to resize.</p>
+        </div>
+    </dialog>
 
-            <div class="insights-col insights-col-right">
-                <div class="values-anchor" id="valuesAnchor">
-                    <h3 id="valuesDeclarationPrompt">What matters most this year?</h3>
-                    <textarea
-                        id="valuesDeclarationInput"
-                        rows="2"
-                        maxlength="280"
-                        placeholder="Optional. Capture what matters most for this year in your own words."
-                        aria-label="What matters most this year?"></textarea>
-                    <p class="values-anchor-note">Optional reflection anchor. This does not score or grade your year.</p>
-                </div>
-                <div class="insight-strip" id="insightStrip"></div>
-            </div>
-        </div>
-    </details>
-
-    <div id="yearView" class="year-view"></div>
-    <div id="monthView" class="month-view" style="display: none;"></div>
-    <div id="timelineView" class="timeline-view" style="display: none;"></div>
-    <div id="paragraphView" class="paragraph-view" style="display: none;">
-        <div class="paragraph-controls">
-            <button class="paragraph-toggle" id="paragraphGridlinesToggle" title="Toggle Gridlines">
-                <span class="toggle-icon">⊞</span>
-                <span class="toggle-label">Gridlines</span>
-            </button>
-        </div>
-    </div>
-
-    <div class="info-panels">
-        <div class="notepad collapsed" id="notepad">
-            <div class="notepad-header" role="button" tabindex="0" aria-expanded="false">
-                <h3 id="notepadHeader"><span class="panel-icon" aria-hidden="true">📝</span> Notes</h3>
-                <div class="panel-header-actions">
-                    <button class="panel-pin-btn" id="notepadPinBtn" type="button" aria-pressed="false" title="Pin Notes panel">📌</button>
-                    <span class="notepad-toggle">▼</span>
-                </div>
-            </div>
-            <div class="notepad-content">
-                <textarea id="notepadText" placeholder="Jot down your thoughts, reminders, or things to do here..."></textarea>
-            </div>
-        </div>
-        <div class="instructions-panel collapsed" id="instructionsPanel">
-            <div class="instructions-header" role="button" tabindex="0" aria-expanded="false">
-                <h3><span class="panel-icon" aria-hidden="true">❓</span> How to Use</h3>
-                <div class="panel-header-actions">
-                    <button class="panel-pin-btn" id="instructionsPinBtn" type="button" aria-pressed="false" title="Pin How-To panel">📌</button>
-                    <span class="instructions-toggle">▼</span>
-                </div>
-            </div>
-            <div class="instructions-content">
-                <ul>
-                    <li><strong>Shortcuts:</strong> Press <strong>N</strong> for Notes and <strong>?</strong> for How to Use</li>
-                    <li><strong>Create Events:</strong> Click and drag across days to create multi-day events</li>
-                    <li><strong>Move Events:</strong> Click and drag an existing event to move it to a new date</li>
-                    <li><strong>Edit Events:</strong> Click any day or event to open the editor</li>
-                    <li><strong>Customize Colors:</strong> Use the color pickers in Category Key to customize event colors</li>
-                    <li><strong>Multi-Day Events:</strong> Events can span multiple days - set start and end dates in the editor</li>
-                    <li><strong>Auto-Save:</strong> All changes save automatically (cloud when signed in, local fallback otherwise)</li>
-                    <li><strong>Export Data:</strong> Click "Export Data" to download a backup file with ALL years' data (saves to your computer)</li>
-                    <li><strong>Import Data:</strong> Click "Import Data" to restore from a backup file</li>
-                    <li><strong>Important:</strong> Export backups regularly for safety, even when cloud sync is enabled.</li>
-                </ul>
-            </div>
-        </div>
-    </div>
-
-    <div id="modal" class="modal">
-        <div class="modal-content">
-            <div class="modal-header" id="modalHeader"></div>
-            <div class="event-list" id="eventList"></div>
-            <button class="add-event-btn btn-primary" type="button">＋ Create New Event</button>
-            <button class="close-btn btn-secondary" type="button">Close</button>
-        </div>
-    </div>
+    <div class="sr-only" id="liveRegion" aria-live="polite"></div>
 
     <script type="module" src="js/main.js"></script>
-    <script>
-        // Error handling for module loading
-        window.addEventListener('error', (e) => {
-            console.error('Error loading module:', e);
-            if (e.message.includes('Failed to fetch') || e.message.includes('CORS')) {
-                alert('Error: This app requires a web server to run.\n\nPlease use a local server like:\n- Python: python -m http.server\n- Node: npx serve\n- VS Code: Live Server extension');
-            }
-        });
-    </script>
-    </div>
 </body>
 </html>
